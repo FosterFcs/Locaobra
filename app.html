@@ -789,7 +789,7 @@ async function renderPlano(el){
   const P = Object.fromEntries(rp.planos.map(p => [p.id, p]));
   if(e.assinatura_plano) PLANO_ESCOLHIDO = e.assinatura_plano;
   else if(qtdUsuarios > (P.essencial?.usuarios ?? 2) && PLANO_ESCOLHIDO === 'essencial') PLANO_ESCOLHIDO = 'profissional';
-  if(e.assinatura_ciclo) CICLO_ESCOLHIDO = e.assinatura_ciclo;
+  if(e.assinatura_ciclo && !window.__cicloTocado) CICLO_ESCOLHIDO = e.assinatura_ciclo;
   const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   let situacao;
@@ -845,6 +845,7 @@ async function renderPlano(el){
         <button type="button" data-ciclo="mensal" class="${CICLO_ESCOLHIDO === 'mensal' ? 'on' : ''}">Mensal</button>
         <button type="button" data-ciclo="anual" class="${CICLO_ESCOLHIDO === 'anual' ? 'on' : ''}">Anual (economize 20%)</button>
       </div>
+      ${e.assinatura_status === 'pendente' && e.assinatura_ciclo === 'anual' ? `<div class="teste-aviso" style="margin-top:10px;">Sua fatura aberta é do plano <b>anual</b> (valor total). Prefere pagar <b>por mês</b>? Clique em <b>Mensal</b> acima e depois em <b>Gerar fatura mensal</b>. A fatura anual é cancelada automaticamente.</div>` : ''}
       <div class="planos-grid">${card('essencial')}${card('profissional')}</div>
       <form id="form-assinar">
         <div class="row">
@@ -852,12 +853,12 @@ async function renderPlano(el){
           <div class="field"><label for="ass-nome">Nome do responsável</label><input id="ass-nome" value="${esc(e.nome || '')}"></div>
         </div>
         <label style="display:flex; gap:8px; align-items:flex-start; font-size:13.5px; margin:0 0 12px; text-transform:none; letter-spacing:0; font-weight:500; color:var(--ink);"><input type="checkbox" id="ass-termos" required style="width:auto; margin-top:3px;"> <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso e Contrato de Licença</a> do LocaObra</span></label>
-        <button type="submit" class="btn btn-primary">${e.plano === 'teste' && e.acesso_liberado ? 'Assinar (1ª cobrança só no fim do teste)' : 'Assinar e gerar fatura'}</button>
+        <button type="submit" class="btn btn-primary">${e.assinatura_status === 'pendente' && e.assinatura_ciclo && e.assinatura_ciclo !== CICLO_ESCOLHIDO ? (CICLO_ESCOLHIDO === 'mensal' ? 'Gerar fatura mensal' : 'Gerar fatura anual') : (e.plano === 'teste' && e.acesso_liberado ? 'Assinar (1ª cobrança só no fim do teste)' : 'Assinar e gerar fatura')}</button>
         <div style="font-size:12.5px; color:var(--ink-soft); margin-top:8px;">Pagamento pelo Asaas: Pix, boleto ou cartão. Sem fidelidade, cancele quando quiser.</div>
       </form>
     </div>`;
 
-  el.querySelectorAll('[data-ciclo]').forEach(b => b.addEventListener('click', () => { CICLO_ESCOLHIDO = b.dataset.ciclo; renderPlano(el); }));
+  el.querySelectorAll('[data-ciclo]').forEach(b => b.addEventListener('click', () => { CICLO_ESCOLHIDO = b.dataset.ciclo; window.__cicloTocado = true; renderPlano(el); }));
   el.querySelectorAll('.plano-card').forEach(c => {
     const escolher = () => { PLANO_ESCOLHIDO = c.dataset.plano; el.querySelectorAll('.plano-card').forEach(x => { x.classList.toggle('sel', x === c); x.setAttribute('aria-checked', x === c); }); };
     c.addEventListener('click', escolher);
