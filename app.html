@@ -1446,6 +1446,7 @@ function renderNovaLocacao(el){
           <select id="loc-tipo">
             <option value="diaria">Diária</option>
             <option value="semanal">Semanal</option>
+            <option value="quinzenal">Quinzenal</option>
             <option value="mensal">Mensal</option>
           </select>
         </div>
@@ -1686,6 +1687,11 @@ function calcularItemValor(f, tipo, dias){
     const semanas = Math.ceil(dias/7);
     const vSemana = f.valor_semanal || (f.valor_diaria*5);
     return vSemana * semanas;
+  }
+  if(tipo==='quinzenal'){
+    const quinzenas = Math.ceil(dias/15);
+    const vQuinzena = f.valor_semanal ? f.valor_semanal*2 : (f.valor_diaria*10);
+    return vQuinzena * quinzenas;
   }
   if(tipo==='mensal'){
     const meses = Math.ceil(dias/30);
@@ -2704,7 +2710,7 @@ function abrirEditarLocacao(locId){
       </div>
       <div class="row">
         <div class="field"><label for="ed-tipo">Tipo de cobrança</label><select id="ed-tipo">
-          ${['diaria','semanal','mensal'].map(t => `<option value="${t}" ${loc.tipo_cobranca === t ? 'selected' : ''}>${{diaria:'Diária',semanal:'Semanal',mensal:'Mensal'}[t]}</option>`).join('')}</select></div>
+          ${['diaria','semanal','quinzenal','mensal'].map(t => `<option value="${t}" ${loc.tipo_cobranca === t ? 'selected' : ''}>${{diaria:'Diária',semanal:'Semanal',quinzenal:'Quinzenal',mensal:'Mensal'}[t]}</option>`).join('')}</select></div>
         <div class="field"><label for="ed-forma">Forma de pagamento</label><select id="ed-forma">${opcoesFormas(loc.forma_pagamento || '')}</select></div>
       </div>
       <div class="row">
