@@ -376,6 +376,11 @@ tr:hover td{background:#F2EFE8;}
       <div class="field"><label for="login-senha">Senha</label><input id="login-senha" type="password" required autocomplete="current-password"></div>
       <button type="submit" class="btn btn-primary">Entrar</button>
       <div class="login-error" id="login-error">E-mail ou senha inválidos.</div>
+      <span class="login-switch"><a href="#" onclick="document.getElementById('esqueci-info').classList.toggle('hidden'); return false;">Esqueci a senha</a></span>
+      <div id="esqueci-info" class="hidden" style="font-size:13px; line-height:1.45; background:#F6F3EC; border:1px solid #E2DCCF; border-radius:8px; padding:10px; margin-top:6px;">
+        Peça a um <b>administrador</b> da sua locadora para entrar em <b>Usuários</b> e clicar em <b>🔑 Redefinir senha</b> no seu nome. Ele cria uma senha provisória para você.<br>
+        Se ninguém da locadora tiver acesso, <a href="https://wa.me/5524992096103?text=Ol%C3%A1!%20Preciso%20de%20ajuda%20para%20recuperar%20o%20acesso%20ao%20LocaObra." target="_blank" rel="noopener">fale com o suporte no WhatsApp</a>.
+      </div>
       <span class="login-switch">Ainda não usa o LocaObra? <a id="ir-cadastro">Criar conta da minha locadora</a></span>
     </form>
     <form id="form-cadastro" class="hidden">
@@ -2173,7 +2178,10 @@ function listaUsuariosHTML(usuarios){
       <td>${esc(u.nome ? u.nome + ' · ' : '')}${esc(u.email)}</td>
       <td><span class="badge ${u.papel === 'admin' ? 'badge-warn' : 'badge-neutral'}">${u.papel === 'admin' ? 'Administrador' : 'Operador'}</span></td>
       <td class="mono">${fmtDate((u.criado_em||'').slice(0,10))}</td>
-      <td>${PAPEL === 'admin' && u.email !== usuarioLogado ? `<button class="btn btn-danger btn-sm" onclick="excluirUsuario('${u.id}')">Excluir</button>` : (u.email === usuarioLogado ? '<span class="badge badge-neutral">Você</span>' : '')}</td>
+      <td>${PAPEL === 'admin' && u.email !== usuarioLogado ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" onclick="redefinirSenhaUsuario('${u.id}', '${esc((u.nome || u.email)).replace(/'/g, '&#39;')}')">🔑 Redefinir senha</button>
+          <button class="btn btn-sm" onclick="mudarPapelUsuario('${u.id}', '${u.papel === 'admin' ? 'operador' : 'admin'}')">${u.papel === 'admin' ? 'Tornar operador' : 'Tornar administrador'}</button>
+          <button class="btn btn-danger btn-sm" onclick="excluirUsuario('${u.id}')">Excluir</button></div>` : (u.email === usuarioLogado ? '<span class="badge badge-neutral">Você</span>' : '')}</td>
     </tr>`).join('')}
     </tbody></table>`;
 }
@@ -2186,6 +2194,37 @@ async function excluirUsuario(id){
     return;
   }
   toast('Usuário excluído');
+  render('usuarios');
+}
+
+// Administrador define uma senha provisória para outro usuário (ex.: esqueceu a senha)
+function redefinirSenhaUsuario(id, nome){
+  const fundo = abrirModal('rs-fundo', 'Redefinir senha', `Usuário: ${nome}`, `
+    <form id="form-rs">
+      <div class="field"><label for="rs-nova">Nova senha provisória</label><input id="rs-nova" type="text" required minlength="8" autocomplete="off" placeholder="mínimo 8 caracteres"></div>
+      <div class="sub-entrega" style="margin:-4px 0 10px;">Passe essa senha para a pessoa. Depois ela entra e troca pela chave 🔑 (Alterar senha). Quem estiver logado com esse usuário em outro aparelho será desconectado.</div>
+      <div class="actions-cell">
+        <button type="submit" class="btn btn-primary">Salvar nova senha</button>
+        <button type="button" class="btn btn-outline" onclick="fecharModal('rs-fundo')">Cancelar</button>
+      </div>
+    </form>`);
+  fundo.querySelector('#rs-nova').focus();
+  fundo.querySelector('#form-rs').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const senha = document.getElementById('rs-nova').value;
+    const r = await apiFetch(`/api/usuarios/${id}`, { method: 'PATCH', body: JSON.stringify({ senha }) });
+    if(!r.ok){ toast(r.data?.message || 'Não foi possível redefinir a senha', false); return; }
+    fecharModal('rs-fundo');
+    toast('Senha redefinida. Passe a nova senha para o usuário.');
+  });
+}
+
+async function mudarPapelUsuario(id, papel){
+  const txt = papel === 'admin' ? 'Tornar este usuário ADMINISTRADOR? Ele poderá gerenciar usuários, dados da empresa e assinatura.' : 'Tornar este usuário OPERADOR? Ele deixará de gerenciar usuários e dados da empresa.';
+  if(!confirm(txt)) return;
+  const r = await apiFetch(`/api/usuarios/${id}`, { method: 'PATCH', body: JSON.stringify({ papel }) });
+  if(!r.ok){ toast(r.data?.message || 'Não foi possível mudar a permissão', false); return; }
+  toast(papel === 'admin' ? 'Agora é administrador' : 'Agora é operador');
   render('usuarios');
 }
 

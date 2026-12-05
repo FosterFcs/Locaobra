@@ -637,6 +637,31 @@ async function rotear(request, env, url){
     }
   }
   const mUser = path.match(/^\/api\/usuarios\/([a-zA-Z0-9-]+)$/);
+  // administrador redefine a senha e/ou muda a permissão de outro usuário da empresa
+  if(mUser && method === 'PATCH'){
+    exigirAdmin(s);
+    const b = await corpo();
+    const alvo = await env.DB.prepare('SELECT id, papel FROM usuarios WHERE id = ?1 AND empresa_id = ?2').bind(mUser[1], s.empresa_id).first();
+    if(!alvo) throw new Erro(404, 'Usuário não encontrado');
+    const ops = [];
+    if(b.papel !== undefined){
+      const papel = b.papel === 'admin' ? 'admin' : 'operador';
+      if(papel === 'operador' && alvo.papel === 'admin'){
+        const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE empresa_id = ?1 AND papel = 'admin'`).bind(s.empresa_id).first();
+        if(n <= 1) throw new Erro(400, 'A empresa precisa ter pelo menos um administrador');
+      }
+      ops.push(env.DB.prepare('UPDATE usuarios SET papel = ?1 WHERE id = ?2 AND empresa_id = ?3').bind(papel, alvo.id, s.empresa_id));
+    }
+    if(b.senha !== undefined){
+      if(alvo.id === s.usuario_id) throw new Erro(400, 'Para trocar a sua própria senha, use "Alterar minha senha"');
+      validarSenha(b.senha);
+      ops.push(env.DB.prepare('UPDATE usuarios SET senha_hash = ?1 WHERE id = ?2 AND empresa_id = ?3').bind(await gerarHashSenha(b.senha), alvo.id, s.empresa_id));
+      ops.push(env.DB.prepare('DELETE FROM sessions WHERE usuario_id = ?1').bind(alvo.id));
+    }
+    if(!ops.length) throw new Erro(400, 'Nada para atualizar');
+    await env.DB.batch(ops);
+    return [200, { ok: true }];
+  }
   if(mUser && method === 'DELETE'){
     exigirAdmin(s);
     const alvo = await env.DB.prepare('SELECT id, papel FROM usuarios WHERE id = ?1 AND empresa_id = ?2').bind(mUser[1], s.empresa_id).first();
