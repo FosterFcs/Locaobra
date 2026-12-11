@@ -3239,9 +3239,7 @@ async function exportarBackup(){
    PAPEL TIMBRADO — cabeçalho e rodapé padrão de todos os PDFs
    ====================================================== */
 function desenharCabecalhoPDF(doc, titulo, subtitulo){
-  // faixa preta no topo (fundo da marca)
-  doc.setFillColor(20, 20, 20);
-  doc.rect(0, 0, 210, 20, 'F');
+  // cabeçalho em fundo branco (economiza tinta na impressão)
 
   // logo real embutido no app
   try{
@@ -3252,14 +3250,15 @@ function desenharCabecalhoPDF(doc, titulo, subtitulo){
   }catch(e){ console.error('logo pdf', e); }
 
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5);
-  doc.setTextColor(255,255,255);
-  doc.text(EMPRESA.nome, 195, 8, {align:'right'});
+  doc.setTextColor(60,60,60);
+  doc.setFont('helvetica','bold'); doc.text(EMPRESA.nome, 195, 8, {align:'right'});
+  doc.setFont('helvetica','normal');
   doc.text(`${EMPRESA.telefone}  ·  ${EMPRESA.email}`, 195, 13, {align:'right'});
 
-  // linha tricolor (assinatura visual da marca)
-  doc.setFillColor(76,154,28); doc.rect(0, 20, 70, 1.6, 'F');
-  doc.setFillColor(219,27,22); doc.rect(70, 20, 70, 1.6, 'F');
-  doc.setFillColor(29,63,115); doc.rect(140, 20, 70, 1.6, 'F');
+  // filete fino tricolor (assinatura visual da marca, pouca tinta)
+  doc.setFillColor(76,154,28); doc.rect(15, 19.5, 60, 0.6, 'F');
+  doc.setFillColor(219,27,22); doc.rect(75, 19.5, 60, 0.6, 'F');
+  doc.setFillColor(29,63,115); doc.rect(135, 19.5, 60, 0.6, 'F');
 
   doc.setTextColor(0,0,0);
   let y = 30;
