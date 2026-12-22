@@ -636,10 +636,14 @@ function fmtNumero(loc){
   const ano = new Date(loc.data_retirada || loc.criado_em || Date.now()).getFullYear();
   return `${String(loc.numero).padStart(4,'0')}/${String(ano).slice(-2)}`;
 }
-function assinaturaEletronica(){
-  const quem = usuarioLogado || 'usuário não identificado';
-  const agora = new Date().toLocaleString('pt-BR');
-  return `Documento gerado e assinado eletronicamente por ${quem} em ${agora}`;
+// quem FEZ a locação fica fixo no documento; quem reimprime aparece à parte
+function assinaturaEletronica(loc){
+  const impresso = `Impresso por ${usuarioNome || usuarioLogado || 'usuário não identificado'} em ${new Date().toLocaleString('pt-BR')}`;
+  if(!loc || !loc.criado_por) return impresso;
+  const t = String(loc.criado_em || '');
+  const d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t) ? t.replace(' ', 'T') + 'Z' : t); // o banco grava em UTC
+  const quando = isNaN(d) ? '' : ` em ${d.toLocaleString('pt-BR')}`;
+  return `Operador: ${loc.criado_por} — locação registrada eletronicamente${quando}\n${impresso}`;
 }
 
 function gerarQRCodeDataURL(texto){
@@ -3362,10 +3366,10 @@ async function gerarContratoPDF(loc){
   doc.text('LOCADORA', 15, y);
   doc.text('LOCATÁRIO', 115, y); y+=8;
   doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssin = doc.splitTextToSize(assinaturaEletronica(), 120);
+  const linhasAssin = doc.splitTextToSize(assinaturaEletronica(loc), 180);
   doc.text(linhasAssin, 15, y);
   doc.setTextColor(0,0,0);
-  y += linhasAssin.length*3.5 + 6;
+  y += linhasAssin.length*3.5 + 2.5;
 
   try{
     const qrUrl = await gerarQRCodeDataURL(linkWhatsappEmpresa());
@@ -3466,10 +3470,10 @@ async function gerarReciboPDF(loc){
   doc.text(EMPRESA.nome, 15, y);
   doc.text(cliente.nome || 'Cliente', 115, y); y+=8;
   doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssinRecibo = doc.splitTextToSize(assinaturaEletronica(), 120);
+  const linhasAssinRecibo = doc.splitTextToSize(assinaturaEletronica(loc), 180);
   doc.text(linhasAssinRecibo, 15, y);
   doc.setTextColor(0,0,0);
-  y += linhasAssinRecibo.length*3.5 + 6;
+  y += linhasAssinRecibo.length*3.5 + 2.5;
 
   try{
     const qrUrlRecibo = await gerarQRCodeDataURL(linkWhatsappEmpresa());
@@ -3567,10 +3571,10 @@ async function gerarTermoPDF(loc, tipo){
   doc.text('Assinatura — Locadora', 15, y);
   doc.text('Assinatura — Locatário', 115, y); y+=8;
   doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssinTermo = doc.splitTextToSize(assinaturaEletronica(), 120);
+  const linhasAssinTermo = doc.splitTextToSize(assinaturaEletronica(loc), 180);
   doc.text(linhasAssinTermo, 15, y);
   doc.setTextColor(0,0,0);
-  y += linhasAssinTermo.length*3.5 + 6;
+  y += linhasAssinTermo.length*3.5 + 2.5;
 
   try{
     const qrUrlTermo = await gerarQRCodeDataURL(linkWhatsappEmpresa());
