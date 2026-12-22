@@ -1490,6 +1490,7 @@ function renderNovaLocacao(el){
         <div class="field"><label for="loc-caucao">Valor de caução (R$)</label><input id="loc-caucao" type="number" step="0.01" value="0"></div>
       </div>
       <div class="field"><label for="loc-obs">Observações do contrato (opcional)</label><textarea id="loc-obs" rows="2" placeholder="Ex.: entrega até 8h, falar com o mestre de obras"></textarea></div>
+      <div class="field"><label for="loc-obs-os">Observações da Ordem de Serviço (opcional)</label><textarea id="loc-obs-os" rows="2" maxlength="400" placeholder="Sai só na O.S. Ex.: entregar pelo portão lateral, ligar antes de chegar"></textarea></div>
     </div>
 
     <div id="resumo"></div>
@@ -1514,11 +1515,11 @@ function renderNovaLocacao(el){
 
 // busca do equipamento na nova locação (sem acento, por nome, código ou categoria)
 const semAcentoBusca = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-// solicitante vai marcado nas observações; o banco separa no campo próprio
-function comSolicitante(obs, nome){
+// solicitante e observação da O.S. vão marcados nas observações; o banco separa nos campos próprios
+function comSolicitante(obs, nome, obsOS){
   const o = String(obs || '').trim();
   if(nome === undefined) return o || null;
-  return (o ? o + '\n' : '') + '[[SO:' + JSON.stringify({ s: String(nome || '').trim().slice(0, 80) }) + ']]';
+  return (o ? o + '\n' : '') + '[[SO:' + JSON.stringify({ s: String(nome || '').trim().slice(0, 80), o: obsOS === undefined ? undefined : String(obsOS || '').trim().slice(0, 400) }) + ']]';
 }
 /* PAINEL FOSTER TECH: todas as locadoras (só para os donos do sistema) */
 let PAINEL_LOCADORAS = [];
@@ -1780,7 +1781,7 @@ async function salvarLocacao(){
     local_entrega_id: entrega.local_entrega_id,
     endereco_entrega: entrega.endereco_entrega,
     forma_pagamento: forma || null,
-    observacoes: comSolicitante(obs, solicitante)
+    observacoes: comSolicitante(obs, solicitante, document.getElementById('loc-obs-os').value)
   };
 
   let locacaoId, numero;
@@ -2382,7 +2383,7 @@ function prepararLocacao(obj, nova){
   // um marcador só: o solicitante entra junto
   let obs = String(o.observacoes || '');
   const iSo = obs.indexOf('[[SO:');
-  if(iSo >= 0){ try{ m.s = JSON.parse(obs.slice(iSo + 5, -2)).s || ''; }catch(e){} obs = obs.slice(0, iSo).replace(/\s+$/, ''); }
+  if(iSo >= 0){ try{ const so = JSON.parse(obs.slice(iSo + 5, -2)); m.s = so.s || ''; if(so.o !== undefined) m.o = so.o; }catch(e){} obs = obs.slice(0, iSo).replace(/\s+$/, ''); }
   o.observacoes = (obs ? obs + '\n' : '') + '[[LO:' + JSON.stringify(m) + ']]';
   return o;
 }
@@ -2766,6 +2767,7 @@ function abrirEditarLocacao(locId){
       <div class="field"><label for="ed-local">Local de entrega / obra</label><select id="ed-local"></select></div>
       <div id="ed-novo-local" class="hidden" style="border:1.5px dashed var(--line); border-radius:8px; padding:12px; margin-bottom:12px;">${camposLocalHTML('el')}</div>
       <div class="field"><label for="ed-obs">Observações do contrato</label><textarea id="ed-obs" rows="2">${esc(loc.observacoes || '')}</textarea></div>
+      <div class="field"><label for="ed-obs-os">Observações da Ordem de Serviço</label><textarea id="ed-obs-os" rows="2" maxlength="400" placeholder="Sai só na O.S.">${esc(loc.obs_os || '')}</textarea></div>
       <div class="actions-cell">
         <button type="submit" class="btn btn-primary">Salvar e gerar novo contrato</button>
         <button type="button" class="btn btn-outline" onclick="fecharModal('edit-fundo')">Cancelar</button>
@@ -2800,7 +2802,7 @@ function abrirEditarLocacao(locId){
       valor_total: Math.round(Number(document.getElementById('ed-total').value || 0) * 100) / 100,
       valor_caucao: Math.round(Number(document.getElementById('ed-caucao').value || 0) * 100) / 100,
       forma_pagamento: document.getElementById('ed-forma').value || null,
-      observacoes: comSolicitante(document.getElementById('ed-obs').value, document.getElementById('ed-solicitante').value),
+      observacoes: comSolicitante(document.getElementById('ed-obs').value, document.getElementById('ed-solicitante').value, document.getElementById('ed-obs-os').value),
       local_entrega_id: entrega.local_entrega_id, endereco_entrega: entrega.endereco_entrega
     };
     const r = await supabaseClient.from('locacoes').update(prepararLocacao(dados)).eq('id', loc.id);
@@ -3543,8 +3545,14 @@ async function gerarTermoPDF(loc, tipo){
 
   doc.setFontSize(10);
   doc.text('Observações:', 15, y); y+=5;
-  doc.rect(15, y, 180, 18);
-  y+=25;
+  // na O.S. sai a observação digitada; sem texto, o quadro fica em branco para escrever à mão
+  const obsOS = tipo === 'retirada' ? String(loc.obs_os || '').trim() : '';
+  const linhasObs = obsOS ? doc.splitTextToSize(obsOS, 174) : [];
+  const altObs = Math.max(18, linhasObs.length*4.8 + 5);
+  doc.rect(15, y, 180, altObs);
+  if(linhasObs.length) doc.text(linhasObs, 18, y+6, { lineHeightFactor: 1.36 });
+  y += altObs + 7;
+  if(linhasObs.length && y > 215){ doc.addPage(); y = 25; } // assinaturas sempre inteiras na mesma folha
 
   doc.setFontSize(9);
   const declaracao = tipo === 'retirada'
