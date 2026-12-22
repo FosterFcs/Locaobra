@@ -636,14 +636,14 @@ function fmtNumero(loc){
   const ano = new Date(loc.data_retirada || loc.criado_em || Date.now()).getFullYear();
   return `${String(loc.numero).padStart(4,'0')}/${String(ano).slice(-2)}`;
 }
-// quem FEZ a locação fica fixo no documento; quem reimprime aparece à parte
+// nos documentos sai só quem FEZ a locação, também na reimpressão (nunca quem está logado)
+function operadorDoc(loc){ const n = String((loc && loc.criado_por) || '').trim(); return n ? `  ·  Operador: ${n}` : ''; }
 function assinaturaEletronica(loc){
-  const impresso = `Impresso por ${usuarioNome || usuarioLogado || 'usuário não identificado'} em ${new Date().toLocaleString('pt-BR')}`;
-  if(!loc || !loc.criado_por) return impresso;
-  const t = String(loc.criado_em || '');
+  const nome = String((loc && loc.criado_por) || '').trim();
+  const t = String((loc && loc.criado_em) || '');
   const d = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t) ? t.replace(' ', 'T') + 'Z' : t); // o banco grava em UTC
   const quando = isNaN(d) ? '' : ` em ${d.toLocaleString('pt-BR')}`;
-  return `Operador: ${loc.criado_por} — locação registrada eletronicamente${quando}\n${impresso}`;
+  return `Locação registrada eletronicamente${nome ? ' por ' + nome : ''}${quando}`;
 }
 
 function gerarQRCodeDataURL(texto){
@@ -3329,7 +3329,7 @@ async function gerarContratoPDF(loc){
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
   const ref = `Contrato Nº ${fmtNumero(loc)}`;
-  let y = desenharCabecalhoPDF(doc, 'CONTRATO DE LOCAÇÃO DE FERRAMENTAS', `Contrato Nº ${fmtNumero(loc)}`);
+  let y = desenharCabecalhoPDF(doc, 'CONTRATO DE LOCAÇÃO DE FERRAMENTAS', `Contrato Nº ${fmtNumero(loc)}${operadorDoc(loc)}`);
 
   doc.setFont('helvetica','bold'); doc.text('LOCADORA', 15, y); y+=6;
   doc.setFont('helvetica','normal');
@@ -3455,7 +3455,7 @@ async function gerarReciboPDF(loc){
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
   const ref = `Recibo da locação Nº ${fmtNumero(loc)}`;
-  let y = desenharCabecalhoPDF(doc, 'RECIBO', `Referente à Locação Nº ${fmtNumero(loc)}`);
+  let y = desenharCabecalhoPDF(doc, 'RECIBO', `Referente à Locação Nº ${fmtNumero(loc)}${operadorDoc(loc)}`);
 
   doc.setFontSize(11);
   doc.text(`Recebemos de: ${cliente.nome || '-'}`, 15, y); y+=7;
@@ -3511,7 +3511,7 @@ async function gerarTermoPDF(loc, tipo){
   const doc = new jsPDF();
   const ref = tipo === 'retirada' ? `O.S. Nº ${fmtNumero(loc)}` : `Termo de devolução — Locação Nº ${fmtNumero(loc)}`;
   const titulo = tipo === 'retirada' ? 'ORDEM DE SERVIÇO — RETIRADA DE EQUIPAMENTOS' : 'TERMO DE DEVOLUÇÃO DE FERRAMENTAS';
-  let y = desenharCabecalhoPDF(doc, titulo, tipo === 'retirada' ? `O.S. Nº ${fmtNumero(loc)}` : `Locação Nº ${fmtNumero(loc)}`);
+  let y = desenharCabecalhoPDF(doc, titulo, tipo === 'retirada' ? `O.S. Nº ${fmtNumero(loc)}${operadorDoc(loc)}` : `Locação Nº ${fmtNumero(loc)}${operadorDoc(loc)}`);
 
   doc.setFont('helvetica','bold'); doc.text('LOCADORA', 15, y); y+=5.5;
   doc.setFont('helvetica','normal');
