@@ -3296,6 +3296,31 @@ function desenharRodapePDF(doc){
 /* ======================================================
    GERAÇÃO DE PDF — CONTRATO
    ====================================================== */
+// abre outra folha quando o próximo bloco não cabe (o rodapé começa em 282)
+function quebraPDF(doc, y, altura, ref){
+  if(y + altura <= 279) return y;
+  const tam = doc.getFontSize(), estilo = doc.getFont().fontStyle;
+  doc.addPage();
+  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(120,120,120);
+  doc.text(`${ref} (continuação)`, 15, 14);
+  doc.setTextColor(0,0,0); doc.setFont('helvetica', estilo); doc.setFontSize(tam);
+  return 24;
+}
+// fecho dos documentos: operador à esquerda e QR code à direita, sempre acima do rodapé
+async function fechoPDF(doc, y, loc){
+  doc.setFontSize(7.5); doc.setTextColor(120,120,120);
+  doc.text(doc.splitTextToSize(assinaturaEletronica(loc), 115), 15, y);
+  try{
+    const qr = await gerarQRCodeDataURL(linkWhatsappEmpresa());
+    if(qr){
+      doc.addImage(qr, 'PNG', 177, y - 3, 18, 18);
+      doc.setFontSize(7);
+      doc.text('Fale conosco pelo WhatsApp', 175, y + 6.5, {align:'right'});
+    }
+  }catch(e){ console.error('QR code', e); }
+  doc.setTextColor(0,0,0);
+}
+
 async function gerarContratoPDF(loc){
   if(typeof loc === 'string') loc = DB.locacoes.find(l => l.id === loc);
   if(!loc){ toast('Locação não encontrada', false); return; }
@@ -3303,6 +3328,7 @@ async function gerarContratoPDF(loc){
   const itens = DB.itens_locacao.filter(i=>i.locacao_id===loc.id);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  const ref = `Contrato Nº ${fmtNumero(loc)}`;
   let y = desenharCabecalhoPDF(doc, 'CONTRATO DE LOCAÇÃO DE FERRAMENTAS', `Contrato Nº ${fmtNumero(loc)}`);
 
   doc.setFont('helvetica','bold'); doc.text('LOCADORA', 15, y); y+=6;
@@ -3316,7 +3342,8 @@ async function gerarContratoPDF(loc){
   doc.text(`Nome: ${cliente.nome || '-'}`, 15, y); y+=5;
   doc.text(`Documento: ${cliente.documento || '-'}`, 15, y); y+=5;
   doc.text(`Telefone: ${cliente.telefone || '-'}`, 15, y); y+=5;
-  doc.text(`Endereço: ${cliente.endereco || '-'}`, 15, y); y+=5;
+  const endC = doc.splitTextToSize(`Endereço: ${cliente.endereco || '-'}`, 180);
+  doc.text(endC, 15, y); y+= endC.length*5;
   if(loc.solicitante){ doc.text(`Solicitante: ${loc.solicitante}`, 15, y); y+=5; }
   const entregaC = doc.splitTextToSize(`Local de entrega / obra: ${textoEntrega(loc, cliente)}`, 180);
   doc.text(entregaC, 15, y); y+= entregaC.length*5 + 5;
@@ -3325,11 +3352,13 @@ async function gerarContratoPDF(loc){
   doc.setFont('helvetica','normal');
   itens.forEach(i=>{
     const f = DB.ferramentas.find(x=>x.id===i.ferramenta_id);
-    doc.text(`• ${f?f.nome:'?'} (${f?f.codigo:''}) — Qtd: ${i.quantidade} — Subtotal: ${fmtMoney(i.subtotal)}`, 15, y);
-    y+=5;
+    const lin = doc.splitTextToSize(`• ${f?f.nome:'?'} (${f?f.codigo:''}) — Qtd: ${i.quantidade} — Subtotal: ${fmtMoney(i.subtotal)}`, 180);
+    y = quebraPDF(doc, y, lin.length*5 - 3, ref);
+    doc.text(lin, 15, y); y+= lin.length*5;
   });
   y+=5;
 
+  y = quebraPDF(doc, y, 34, ref);
   doc.setFont('helvetica','bold'); doc.text('CONDIÇÕES', 15, y); y+=6;
   doc.setFont('helvetica','normal');
   const cond = [
@@ -3341,9 +3370,10 @@ async function gerarContratoPDF(loc){
     `Forma de pagamento: ${loc.forma_pagamento || 'a combinar'}`
   ];
   if(loc.observacoes) cond.push(...doc.splitTextToSize(`Observações: ${loc.observacoes}`, 180));
-  cond.forEach(c=>{ doc.text(c, 15, y); y+=5; });
+  cond.forEach(c=>{ y = quebraPDF(doc, y, 2, ref); doc.text(c, 15, y); y+=5; });
   y+=8;
 
+  y = quebraPDF(doc, y, 16, ref);
   doc.setFont('helvetica','bold'); doc.text('CLÁUSULAS GERAIS', 15, y); y+=6;
   doc.setFont('helvetica','normal'); doc.setFontSize(9);
   const clausulas = [
@@ -3354,32 +3384,22 @@ async function gerarContratoPDF(loc){
     '5. O valor de caução, quando houver, será devolvido integralmente após a conferência do(s) equipamento(s) na devolução, descontadas eventuais multas ou danos.',
     '6. Este contrato é regido pelas leis brasileiras, ficando eleito o foro da comarca da LOCADORA para dirimir eventuais controvérsias.'
   ];
-  clausulas.forEach(c=>{
+  clausulas.forEach((c, n)=>{
     const lines = doc.splitTextToSize(c, 180);
+    // a última cláusula acompanha as assinaturas (nunca ficam sozinhas em outra folha)
+    y = quebraPDF(doc, y, lines.length*4.5 + (n === clausulas.length - 1 ? 39 : -2), ref);
     doc.text(lines, 15, y); y += lines.length*4.5 + 2;
   });
 
-  y+=15;
+  // assinaturas, operador e QR sempre inteiros na mesma folha
+  y += (y + 15 + 28 > 279) ? 9 : 15;
+  y = quebraPDF(doc, y, 28, ref);
   doc.setFontSize(10);
   doc.text('_______________________________', 15, y);
   doc.text('_______________________________', 115, y); y+=5;
   doc.text('LOCADORA', 15, y);
   doc.text('LOCATÁRIO', 115, y); y+=8;
-  doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssin = doc.splitTextToSize(assinaturaEletronica(loc), 180);
-  doc.text(linhasAssin, 15, y);
-  doc.setTextColor(0,0,0);
-  y += linhasAssin.length*3.5 + 2.5;
-
-  try{
-    const qrUrl = await gerarQRCodeDataURL(linkWhatsappEmpresa());
-    if(qrUrl){
-      doc.addImage(qrUrl, 'PNG', 15, y, 20, 20);
-      doc.setFontSize(7); doc.setTextColor(120,120,120);
-      doc.text('Fale conosco pelo WhatsApp', 38, y + 12);
-      doc.setTextColor(0,0,0);
-    }
-  }catch(e){ console.error('QR code contrato', e); }
+  await fechoPDF(doc, y, loc);
 
   desenharRodapePDF(doc);
   entregarPDF(doc, `contrato-${fmtNumero(loc).replace('/','-')}.pdf`, `Contrato nº ${fmtNumero(loc)}`);
@@ -3434,6 +3454,7 @@ async function gerarReciboPDF(loc){
   const itens = DB.itens_locacao.filter(i=>i.locacao_id===loc.id);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  const ref = `Recibo da locação Nº ${fmtNumero(loc)}`;
   let y = desenharCabecalhoPDF(doc, 'RECIBO', `Referente à Locação Nº ${fmtNumero(loc)}`);
 
   doc.setFontSize(11);
@@ -3445,23 +3466,25 @@ async function gerarReciboPDF(loc){
   doc.setFont('helvetica','normal'); doc.setFontSize(10);
   itens.forEach(i=>{
     const f = DB.ferramentas.find(x=>x.id===i.ferramenta_id);
-    doc.text(`• ${f?f.nome:'?'} (${f?f.codigo:''}) — Qtd: ${i.quantidade} — ${fmtMoney(i.subtotal)}`, 18, y);
-    y+=5.5;
+    const lin = doc.splitTextToSize(`• ${f?f.nome:'?'} (${f?f.codigo:''}) — Qtd: ${i.quantidade} — ${fmtMoney(i.subtotal)}`, 177);
+    y = quebraPDF(doc, y, lin.length*5.5 - 3, ref);
+    doc.text(lin, 18, y); y+= lin.length*5.5;
   });
   y+=6;
 
+  y = quebraPDF(doc, y, 24, ref);
   doc.setFontSize(11);
   doc.text(`Período: ${fmtDate(loc.data_retirada)} a ${fmtDate(loc.data_devolucao_prevista)} (cobrança ${loc.tipo_cobranca})`, 15, y); y+=7;
   doc.text(`Caução recebida: ${fmtMoney(loc.valor_caucao)}`, 15, y);
   if(loc.valor_multa > 0){ y+=7; doc.text(`Multa por atraso: ${fmtMoney(loc.valor_multa)}`, 15, y); }
   const pagsRecibo = DB.pagamentos.filter(p => p.locacao_id === loc.id && p.tipo === 'pagamento');
   if(pagsRecibo.length){
-    y+=10; doc.setFont('helvetica','bold'); doc.text('Pagamentos recebidos:', 15, y); doc.setFont('helvetica','normal'); doc.setFontSize(10);
-    pagsRecibo.forEach(p => { y+=5.5; doc.text(`• ${fmtDate(String(p.data_pagamento||'').slice(0,10))} — ${p.forma_pagamento || '-'} — ${fmtMoney(p.valor)}`, 18, y); });
+    y = quebraPDF(doc, y+10, 14, ref); doc.setFont('helvetica','bold'); doc.text('Pagamentos recebidos:', 15, y); doc.setFont('helvetica','normal'); doc.setFontSize(10);
+    pagsRecibo.forEach(p => { y = quebraPDF(doc, y+5.5, 9, ref); doc.text(`• ${fmtDate(String(p.data_pagamento||'').slice(0,10))} — ${p.forma_pagamento || '-'} — ${fmtMoney(p.valor)}`, 18, y); });
     doc.setFontSize(11); y+=7;
     doc.text(`Saldo em aberto: ${fmtMoney(saldoLocacao(loc))}`, 15, y);
   } else if(loc.forma_pagamento){ y+=7; doc.text(`Forma de pagamento: ${loc.forma_pagamento}`, 15, y); }
-  y+=20;
+  y = quebraPDF(doc, y+20, 48, ref);
 
   doc.text(`Santana de Parnaíba, ${new Date().toLocaleDateString('pt-BR')}`, 15, y); y+=20;
   doc.text('_______________________________', 15, y);
@@ -3469,21 +3492,7 @@ async function gerarReciboPDF(loc){
   doc.setFontSize(9);
   doc.text(EMPRESA.nome, 15, y);
   doc.text(cliente.nome || 'Cliente', 115, y); y+=8;
-  doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssinRecibo = doc.splitTextToSize(assinaturaEletronica(loc), 180);
-  doc.text(linhasAssinRecibo, 15, y);
-  doc.setTextColor(0,0,0);
-  y += linhasAssinRecibo.length*3.5 + 2.5;
-
-  try{
-    const qrUrlRecibo = await gerarQRCodeDataURL(linkWhatsappEmpresa());
-    if(qrUrlRecibo){
-      doc.addImage(qrUrlRecibo, 'PNG', 15, y, 20, 20);
-      doc.setFontSize(7); doc.setTextColor(120,120,120);
-      doc.text('Fale conosco pelo WhatsApp', 38, y + 12);
-      doc.setTextColor(0,0,0);
-    }
-  }catch(e){ console.error('QR code recibo', e); }
+  await fechoPDF(doc, y, loc);
 
   desenharRodapePDF(doc);
   entregarPDF(doc, `recibo-${fmtNumero(loc).replace('/','-')}.pdf`, `Recibo da locação nº ${fmtNumero(loc)}`);
@@ -3500,6 +3509,7 @@ async function gerarTermoPDF(loc, tipo){
   const itens = DB.itens_locacao.filter(i=>i.locacao_id===loc.id);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  const ref = tipo === 'retirada' ? `O.S. Nº ${fmtNumero(loc)}` : `Termo de devolução — Locação Nº ${fmtNumero(loc)}`;
   const titulo = tipo === 'retirada' ? 'ORDEM DE SERVIÇO — RETIRADA DE EQUIPAMENTOS' : 'TERMO DE DEVOLUÇÃO DE FERRAMENTAS';
   let y = desenharCabecalhoPDF(doc, titulo, tipo === 'retirada' ? `O.S. Nº ${fmtNumero(loc)}` : `Locação Nº ${fmtNumero(loc)}`);
 
@@ -3539,6 +3549,7 @@ async function gerarTermoPDF(loc, tipo){
 
   itens.forEach(i=>{
     const f = DB.ferramentas.find(x=>x.id===i.ferramenta_id);
+    y = quebraPDF(doc, y, 9, ref);
     doc.rect(15, y, 180, 9);
     doc.text(`${f?f.nome:'?'} (${f?f.codigo:''})`, 17, y+6);
     doc.text(String(i.quantidade), 110, y+6);
@@ -3548,15 +3559,16 @@ async function gerarTermoPDF(loc, tipo){
   y+=8;
 
   doc.setFontSize(10);
-  doc.text('Observações:', 15, y); y+=5;
   // na O.S. sai a observação digitada; sem texto, o quadro fica em branco para escrever à mão
   const obsOS = tipo === 'retirada' ? String(loc.obs_os || '').trim() : '';
   const linhasObs = obsOS ? doc.splitTextToSize(obsOS, 174) : [];
   const altObs = Math.max(18, linhasObs.length*4.8 + 5);
+  y = quebraPDF(doc, y, altObs + 5, ref);
+  doc.text('Observações:', 15, y); y+=5;
   doc.rect(15, y, 180, altObs);
   if(linhasObs.length) doc.text(linhasObs, 18, y+6, { lineHeightFactor: 1.36 });
   y += altObs + 7;
-  if(linhasObs.length && y > 215){ doc.addPage(); y = 25; } // assinaturas sempre inteiras na mesma folha
+  y = quebraPDF(doc, y, 54, ref); // assinaturas sempre inteiras na mesma folha
 
   doc.setFontSize(9);
   const declaracao = tipo === 'retirada'
@@ -3570,21 +3582,7 @@ async function gerarTermoPDF(loc, tipo){
   doc.text('_______________________________', 115, y); y+=5;
   doc.text('Assinatura — Locadora', 15, y);
   doc.text('Assinatura — Locatário', 115, y); y+=8;
-  doc.setFontSize(7.5); doc.setTextColor(120,120,120);
-  const linhasAssinTermo = doc.splitTextToSize(assinaturaEletronica(loc), 180);
-  doc.text(linhasAssinTermo, 15, y);
-  doc.setTextColor(0,0,0);
-  y += linhasAssinTermo.length*3.5 + 2.5;
-
-  try{
-    const qrUrlTermo = await gerarQRCodeDataURL(linkWhatsappEmpresa());
-    if(qrUrlTermo){
-      doc.addImage(qrUrlTermo, 'PNG', 15, y, 20, 20);
-      doc.setFontSize(7); doc.setTextColor(120,120,120);
-      doc.text('Fale conosco pelo WhatsApp', 38, y + 12);
-      doc.setTextColor(0,0,0);
-    }
-  }catch(e){ console.error('QR code termo', e); }
+  await fechoPDF(doc, y, loc);
 
   desenharRodapePDF(doc);
   entregarPDF(doc, `${tipo === 'retirada' ? 'ordem-de-servico' : 'termo-devolucao'}-${fmtNumero(loc).replace('/','-')}.pdf`, `${tipo === 'retirada' ? 'Ordem de Serviço (O.S.)' : 'Termo de devolução'} nº ${fmtNumero(loc)}`);
