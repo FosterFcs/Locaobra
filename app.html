@@ -2847,7 +2847,10 @@ function recalcularEdicao(locId){
    RELATÓRIO DO DIA (ou período): contratos feitos, pagamentos
    recebidos, forma de pagamento e usuário
    ====================================================== */
-function quemFez(l){ return (l && l.criado_por) || '—'; }
+// nomes com espaço sobrando (ex.: "Ana ") quebravam o filtro por usuário
+function nomeLimpo(n){ return String(n || '').replace(/\s+/g, ' ').trim(); }
+function quemFez(l){ return nomeLimpo(l && l.criado_por) || '—'; }
+function quemRecebeu(p){ return nomeLimpo(p.registrado_por) || quemFez(p.loc); }
 function diaCriacao(l){ return dataBR(l.criado_em); }
 function diaPagamento(p){ const d = String(p.data_pagamento || ''); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : dataBR(d); }
 function dadosRelatorio(de, ate, usuario){
@@ -2856,7 +2859,7 @@ function dadosRelatorio(de, ate, usuario){
     .sort((a, b) => (a.numero || 0) - (b.numero || 0));
   const pags = DB.pagamentos.filter(p => (p.tipo === 'pagamento' || p.tipo === 'caucao') && dentro(diaPagamento(p)))
     .map(p => ({ ...p, loc: DB.locacoes.find(l => l.id === p.locacao_id) }))
-    .filter(p => !usuario || (p.registrado_por || quemFez(p.loc)) === usuario)
+    .filter(p => !usuario || quemRecebeu(p) === usuario)
     .sort((a, b) => String(a.data_pagamento).localeCompare(String(b.data_pagamento)));
   const porForma = {};
   pags.filter(p => p.tipo === 'pagamento').forEach(p => { const f = p.forma_pagamento || 'Não informada'; porForma[f] = (porForma[f] || 0) + Number(p.valor || 0); });
@@ -2867,7 +2870,7 @@ function dadosRelatorio(de, ate, usuario){
 }
 function renderRelatorio(el){
   const hoje = todayISO();
-  const usuarios = [...new Set(DB.locacoes.map(quemFez).concat(DB.pagamentos.map(p => p.registrado_por).filter(Boolean)))].filter(u => u !== '—').sort();
+  const usuarios = [...new Set(DB.locacoes.map(quemFez).concat(DB.pagamentos.map(p => nomeLimpo(p.registrado_por)).filter(Boolean)))].filter(u => u !== '—').sort();
   el.innerHTML = `
     ${configNote()}
     <div class="panel">
@@ -2875,7 +2878,7 @@ function renderRelatorio(el){
       <div class="row" style="align-items:flex-end;">
         <div class="field"><label for="rel-de">De</label><input id="rel-de" type="date" value="${hoje}"></div>
         <div class="field"><label for="rel-ate">Até</label><input id="rel-ate" type="date" value="${hoje}"></div>
-        <div class="field"><label for="rel-usuario">Usuário</label><select id="rel-usuario"><option value="">Todos</option>${usuarios.map(u => `<option>${esc(u)}</option>`).join('')}</select></div>
+        <div class="field"><label for="rel-usuario">Usuário</label><select id="rel-usuario"><option value="">Todos</option>${usuarios.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}</select></div>
       </div>
       <div class="actions-cell">
         <button class="btn btn-outline btn-sm" onclick="relRapido(0)">Hoje</button>
@@ -2935,7 +2938,7 @@ function atualizarRelatorio(){
       ${r.pags.length ? `<table><thead><tr><th>Data</th><th>Contrato</th><th>Cliente</th><th>Tipo</th><th>Forma</th><th>Valor</th><th>Usuário</th></tr></thead><tbody>
         ${r.pags.map(p => `<tr><td>${fmtDate(diaPagamento(p))}</td><td class="mono">${p.loc ? '#' + fmtNumero(p.loc) : '—'}</td><td>${esc(nomeCli(p.loc))}</td>
           <td>${p.tipo === 'caucao' ? 'Caução' : 'Pagamento'}${p.observacoes ? `<div class="sub-entrega">${esc(p.observacoes)}</div>` : ''}</td><td>${esc(p.forma_pagamento || '-')}</td>
-          <td class="mono">${fmtMoney(p.valor)}</td><td>${esc(p.registrado_por || quemFez(p.loc))}</td></tr>`).join('')}
+          <td class="mono">${fmtMoney(p.valor)}</td><td>${esc(quemRecebeu(p))}</td></tr>`).join('')}
       </tbody></table>` : '<div class="empty" style="padding:12px;">Nenhum pagamento no período</div>'}
     </div>`;
 }
@@ -2972,7 +2975,7 @@ function relatorioPDF(){
     r.contratos.map(l => [fmtNumero(l), corta(nomeCli(l), 26), corta(quemFez(l), 18), fmtMoney(l.valor_total), corta(l.forma_pagamento || 'A combinar', 18), l.status]));
   tabela(`PAGAMENTOS RECEBIDOS (${r.pags.length})`, ['Data', 'Contrato', 'Cliente', 'Forma', 'Valor', 'Usuário'], [17, 37, 58, 110, 143, 168],
     r.pags.map(p => [fmtDate(diaPagamento(p)).slice(0, 5), p.loc ? fmtNumero(p.loc) : '—', corta(nomeCli(p.loc), 27) + (p.tipo === 'caucao' ? ' (caução)' : ''),
-      corta(p.forma_pagamento || '-', 18), fmtMoney(p.valor), corta(p.registrado_por || quemFez(p.loc), 15)]));
+      corta(p.forma_pagamento || '-', 18), fmtMoney(p.valor), corta(quemRecebeu(p), 15)]));
   doc.setFontSize(7.5); doc.setTextColor(120,120,120);
   novaPagina(8); doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')} por ${usuarioNome || usuarioLogado || '-'}`, 15, y);
   doc.setTextColor(0,0,0);
